@@ -118,7 +118,8 @@ def load_filament_preset(cfg, slot, preset_name, colour=None):
         if not vals:
             continue
         for j, i in enumerate(blk):
-            cur[i] = str(vals[j] if j < len(vals) else vals[-1])
+            x = vals[j] if j < len(vals) else vals[-1]
+            cur[i] = str(int(x)) if isinstance(x, float) and x.is_integer() else str(x)
         written += 1
     ids = list(P._as_list(cfg.get("filament_settings_id") or [""] * n))
     ids += [""] * (n - len(ids))

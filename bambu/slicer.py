@@ -35,6 +35,26 @@ def _gui_normalize(src, dst):
     return changes
 
 
+def _manual_map_args(path, plate):
+    """Multi-nozzle printers (H2C, H2D Pro...): in Manual map mode the CLI reads filament_map from its OWN
+    command line and crashes (0xC0000005) when it is missing, even though the plate in the 3MF has it.
+    Pass the plate's map explicitly."""
+    import re
+    try:
+        with zipfile.ZipFile(path) as z:
+            ms = z.read("Metadata/model_settings.config").decode("utf-8")
+    except (KeyError, OSError, zipfile.BadZipFile):
+        return []
+    for blk in re.findall(r"<plate>(.*?)</plate>", ms, re.S):
+        md = dict(re.findall(r'<metadata key="([^"]+)" value="([^"]*)"', blk))
+        if plate and md.get("plater_id") not in (None, str(plate)) and md.get("index") not in (None, str(plate)):
+            continue
+        if md.get("filament_map_mode") in ("Manual", "Nozzle Manual") and md.get("filament_maps"):
+            return ["--filament-map-mode", "Manual", "--filament-map", ",".join(md["filament_maps"].split())]
+        return []
+    return []
+
+
 def slice_project(path, plate=0, mode="gui", timeout=1200, analyze=True):
     if not os.path.exists(env.STUDIO_EXE):
         raise env.ToolError(f"Bambu Studio not found at {env.STUDIO_EXE}")
@@ -46,6 +66,7 @@ def slice_project(path, plate=0, mode="gui", timeout=1200, analyze=True):
     args = [env.STUDIO_EXE]
     if mode == "gui":
         args.append("--no-check")
+    args += _manual_map_args(src, plate)
     args += ["--slice", str(int(plate)), "--export-3mf", "sliced.gcode.3mf", "--outputdir", "out", "in.3mf"]
     t0 = time.time()
     try:

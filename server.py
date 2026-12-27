@@ -10,7 +10,7 @@ sys.path.insert(0, HERE)
 from bambu import (env, catalog, presets, projects, slicer, gcode, mesh, gui, printer, printer_files,   # noqa: E402
                    hms, control, preflight, camera, meshtools, compare, printlog, watch, cloud, generate, amsfill)
 
-SERVER_NAME, SERVER_VERSION = "bambu", "2.1.0"
+SERVER_NAME, SERVER_VERSION = "bambu", "2.1.1"
 INSTRUCTIONS = """Bambu Lab assistant tools (H2D, Studio 02.09). Rules learned the hard way - follow them:
 - Filaments come from the AMS: ams_spools shows what is loaded; project_build(use_ams=true) with each object's
   material in words (and support_material) fills the slots with Bambu's profile for those spools. Tell the user
