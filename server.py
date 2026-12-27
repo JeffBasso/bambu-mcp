@@ -10,7 +10,7 @@ sys.path.insert(0, HERE)
 from bambu import (env, catalog, presets, projects, slicer, gcode, mesh, gui, printer, printer_files,   # noqa: E402
                    hms, control, preflight, camera, meshtools, compare, printlog, watch, cloud, generate, amsfill)
 
-SERVER_NAME, SERVER_VERSION = "bambu", "2.1.2"
+SERVER_NAME, SERVER_VERSION = "bambu", "2.1.3"
 INSTRUCTIONS = """Bambu Lab assistant tools (H2D, Studio 02.09). Rules learned the hard way - follow them:
 - Filaments come from the AMS: ams_spools shows what is loaded; project_build(use_ams=true) with each object's
   material in words (and support_material) fills the slots with Bambu's profile for those spools. Tell the user
@@ -425,7 +425,7 @@ def t_printer_file_delete(a):
        "name": S("string", "file name on the printer (default: source name)"), "overwrite": S("boolean", ""),
        "force": S("boolean", "upload even if the preflight finds problems"), **PRN}, ["path"])
 def t_printer_upload(a):
-    job, rep0 = printer_files.prepare_upload(a["path"], int(a.get("plate") or 1))
+    job, rep0 = printer_files.prepare_upload(a["path"], int(a.get("plate") or 1), a.get("printer"))
     pf = preflight.preflight(job, 1, a.get("printer"))
     if pf["problems"] and not a.get("force"):
         raise env.ToolError("preflight found problems, nothing uploaded (force=true to upload anyway): " +
@@ -506,7 +506,7 @@ def t_print_start(a):
         raise env.ToolError("print_start: confirm=true is required, only on the user's request")
     pname = a.get("printer")
     if a.get("path"):
-        job, _ = printer_files.prepare_upload(a["path"], int(a.get("plate") or 1))
+        job, _ = printer_files.prepare_upload(a["path"], int(a.get("plate") or 1), a.get("printer"))
     elif a.get("remote"):
         job = printer_files.download(a["remote"], name=pname)["local"]
     else:

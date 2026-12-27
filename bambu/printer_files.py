@@ -128,7 +128,7 @@ def _model_id(printer_model):
         return ""
 
 
-def prepare_upload(path, plate=1):
+def prepare_upload(path, plate=1, printer_name=None):
     """Return (sliced .gcode.3mf ready for the printer, report)."""
     if not os.path.exists(path):
         raise env.ToolError(f"file not found: {path}")
@@ -180,13 +180,29 @@ def prepare_upload(path, plate=1):
                 "filaments": re.findall(r'<filament id="(\d+)"[^>]*type="([^"]+)" color="([^"]+)"[^>]*used_g="([^"]+)"',
                                         info),
                 "fixes": fixes})
-    if model and "H2D" not in model:
-        rep["warning"] = f"file sliced for '{model}', the printer is an H2D"
+    target = _printer_model(printer_name)
+    if model and target and target.upper() not in model.upper():
+        rep["warning"] = f"file sliced for '{model}', the printer is an {target}"
     return out, rep
 
 
+SERIAL_MODEL = {"094": "H2D", "31B": "H2C", "093": "H2S", "00M": "X1C", "00W": "X1", "01S": "P1P", "01P": "P1S",
+                "030": "A1 mini", "039": "A1", "22E": "P2S"}
+
+
+def _printer_model(printer_name=None):
+    """Model of the target printer: the 'model' saved with printer_add, else from the serial prefix (None if
+    unknown, in which case nothing is blocked)."""
+    try:
+        c = printer._creds(printer_name)
+    except env.ToolError:
+        return None
+    m = (c.get("model") or "").replace("Bambu Lab", "").strip()
+    return m or SERIAL_MODEL.get((c.get("serial") or "")[:3].upper())
+
+
 def upload(path, name=None, plate=1, overwrite=False, printer_name=None):
-    job, rep = prepare_upload(path, plate)
+    job, rep = prepare_upload(path, plate, printer_name)
     if rep.get("warning"):
         raise env.ToolError(rep["warning"] + ": nothing uploaded")
     base = name or os.path.basename(rep["source"])

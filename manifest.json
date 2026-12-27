@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "bambu-mcp",
   "display_name": "Bambu Studio & Bambu Lab printers",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Slice Bambu Studio projects headless from the filament actually loaded in the AMS, check jobs, read printer status (LAN or cloud), guarded printer commands, mesh tools and AI models.",
   "long_description": "73 tools for Bambu Studio 02.09 and Bambu Lab printers, tested on an H2D with two nozzles and two AMS. Windows: needs Bambu Studio installed. Printer credentials go in %LOCALAPPDATA%\\bambu_mcp\\config\\printer.json (or ask the assistant to run printer_add). Every printer command needs confirm=true. See the README for limits: recent firmware accepts only signed print commands. This fork (JeffBasso/bambu-mcp) adds AMS-driven filament selection (ams_spools, project_build use_ams) and H2C / AMS HT support.",
   "author": {
