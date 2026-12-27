@@ -180,7 +180,10 @@ def match_ams(job, status):
     for u in status.get("ams") or []:
         for t in u["trays"]:
             if not t.get("empty"):
-                trays.append(dict(t, ams=int(u["id"]), nozzle_feed=u.get("nozzle")))
+                t = dict(t, ams=int(u["id"]), nozzle_feed=u.get("nozzle"))
+                if t.get("remain_g") is None and t.get("remain_pct") is not None and t.get("rfid"):
+                    t["remain_g"] = round(10 * float(t["remain_pct"]))     # Bambu RFID spools hold 1 kg
+                trays.append(t)
     rows, problems = [], []
     mapping = [-1] * max(job["project_filaments"], max((f["filament"] for f in job["filaments"]), default=0))
     used_trays = {}
@@ -191,7 +194,8 @@ def match_ams(job, status):
                 continue
             score = (0 if t.get("filament_id") == f.get("filament_id") else
                      1 if (t.get("type") or "").upper() == (f.get("type") or "").upper() else 9,
-                     colour_distance(t.get("color"), f.get("color")))
+                     colour_distance(t.get("color"), f.get("color")),
+                     -(t.get("remain_pct") or 0))          # equal spools: the fuller one
             cands.append((score, t))
         cands.sort(key=lambda x: x[0])
         row = {"filament": f["filament"], "needs": {k: f.get(k) for k in ("type", "filament_id", "color", "used_g",
@@ -207,7 +211,7 @@ def match_ams(job, status):
             problems.append(msg)
             row["tray"] = None
         else:
-            (kind, dist), t = cands[0]
+            (kind, dist, _), t = cands[0]
             gidx = t["ams"] if t["ams"] >= 128 else t["ams"] * 4 + t["slot"] - 1   # AMS HT: its own id
             mapping[f["filament"] - 1] = gidx
             row["tray"] = {"ams": t["ams"], "slot": t["slot"], "name": t.get("name"), "color": t.get("color"),

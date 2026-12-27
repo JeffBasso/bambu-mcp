@@ -1,6 +1,6 @@
 [project]
 name = "bambu-mcp"
-version = "2.1.1"
+version = "2.1.2"
 description = "MCP server for Bambu Studio and Bambu Lab printers: headless slicing, AMS preflight, printer status, guarded commands, meshes, AI models"
 readme = "README.md"
 license = "MIT"
