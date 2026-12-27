@@ -8,10 +8,13 @@ import base64, json, os, re, sys, traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from bambu import (env, catalog, presets, projects, slicer, gcode, mesh, gui, printer, printer_files,   # noqa: E402
-                   hms, control, preflight, camera, meshtools, compare, printlog, watch, cloud, generate)
+                   hms, control, preflight, camera, meshtools, compare, printlog, watch, cloud, generate, amsfill)
 
-SERVER_NAME, SERVER_VERSION = "bambu", "2.0.1"
+SERVER_NAME, SERVER_VERSION = "bambu", "2.1.0"
 INSTRUCTIONS = """Bambu Lab assistant tools (H2D, Studio 02.09). Rules learned the hard way - follow them:
+- Filaments come from the AMS: ams_spools shows what is loaded; project_build(use_ams=true) with each object's
+  material in words (and support_material) fills the slots with Bambu's profile for those spools. Tell the user
+  which spool each part and the supports will use before slicing; on a spool problem ask, never substitute.
 - Build/modify projects ONLY with project_build / project_set (full project settings + correct
   different_settings_to_system); check with project_inspect: verdict must be OK and settings_studio_will_reset empty.
 - Verify with slice_project (headless, GUI-equivalent numbers) before telling the user it is ready; print_preflight
@@ -150,10 +153,12 @@ def t_project_inspect(a):
     return projects.inspect(a["path"])
 
 
+PRN = {"printer": S("string", "printer name or serial (printer_list); default printer if omitted")}
 OBJ_SCHEMA = {"type": "array", "description": "objects: [{file (stl/obj/3mf), name?, copies?, filament? (slot), "
               "rotate? [x,y,z] deg, positions? [[x,y],...] plate mm (else auto grid in the reachable area), "
               "settings? {per-object key: value}, parts? [{file, filament, name?}] instead of file: one multi-colour "
-              "object whose parts keep their relative positions}]", "items": {"type": "object"}}
+              "object whose parts keep their relative positions; with use_ams: material? words like 'PETG Basic black' "
+              "or spool? {ams: 1, slot: 3} | {ams: 'HT'} instead of filament}]", "items": {"type": "object"}}
 SET_PROPS = {
     "process_preset": S("string", "load a whole process preset (user or system) into the project"),
     "process": S("object", "process overrides {key: value} (GUI labels accepted for enums)"),
@@ -166,15 +171,47 @@ SET_PROPS = {
 
 
 @tool("project_build", "Create a complete Studio project 3MF from meshes + a template, with a process preset and "
-      "overrides written so Studio applies them. Returns project_inspect of the result.",
+      "overrides written so Studio applies them. Returns project_inspect of the result. use_ams=true (preferred): "
+      "the template gives printer/process/plate only; filament slots are filled with Bambu's profile for each "
+      "LOADED spool the job uses (objects ask by material words or spool), mapped to the nozzle that AMS feeds. "
+      "Fails with what to load and where when nothing loaded fits, or the colour is off: ask the user, then "
+      "rebuild. Result 'spools' = what will be used: read it back to the user before slicing.",
       {"out": S("string", "output .3mf"), "objects": OBJ_SCHEMA,
        "template": S("string", "template name (template_list) or a Studio-saved .3mf"),
-       "gap": S("number", "spacing between auto-placed parts, mm (default 12)"), **SET_PROPS},
+       "gap": S("number", "spacing between auto-placed parts, mm (default 12)"),
+       "use_ams": S("boolean", "fill filaments from the spools loaded now"),
+       "support_material": S("string", "with use_ams: material words for supports (turns supports on), "
+                                       "e.g. 'PETG Basic' or 'Support for PLA'"),
+       "support_interface_material": S("string", "with use_ams: material words for the support interface"),
+       "allow_problems": S("boolean", "with use_ams: build even with spool problems (only after the user "
+                                      "accepted the substitute)"),
+       "printer_name": S("string", "with use_ams: printer name or serial (default printer if omitted)"),
+       **SET_PROPS},
       ["out", "objects", "template"])
 def t_project_build(a):
     return projects.build(a["out"], a["objects"], a["template"], a.get("process_preset"), a.get("process"),
                           a.get("filaments"), a.get("printer"), a.get("project"), a.get("plate"),
-                          float(a.get("gap") or 12), bool(a.get("overwrite")))
+                          float(a.get("gap") or 12), bool(a.get("overwrite")), bool(a.get("use_ams")),
+                          a.get("support_material"), a.get("support_interface_material"), a.get("printer_name"),
+                          bool(a.get("allow_problems")))
+
+
+@tool("ams_spools", "What is loaded right now and how it would slice: each spool (AMS unit/slot, nozzle it feeds, "
+      "colour, % left) with the Bambu profile matched for the template's printer + nozzle, and which AMS feeds "
+      "which nozzle. Use it to suggest spools before project_build(use_ams=true). material: optional words to "
+      "rank the spools for (e.g. 'PETG green').",
+      {"template": S("string", "template name (default: the only/first one)"),
+       "material": S("string", "optional request to rank spools for"), **PRN})
+def t_ams_spools(a):
+    tpl = a.get("template") or (projects.template_list() or [{}])[0].get("name")
+    if not tpl:
+        raise env.ToolError("no template yet: template_capture a Studio-saved project first")
+    r = amsfill.spools(tpl, a.get("printer"))
+    if a.get("material"):
+        best, colour_ok, ranked = amsfill.match(a["material"], [s for s in r["spools"] if s.get("preset")])
+        r["for_request"] = {"request": a["material"], "best": best and best["where"], "colour_ok": colour_ok,
+                            "ranked": [s["where"] for s in ranked]}
+    return r
 
 
 @tool("project_set", "Change settings of an existing project (geometry kept; old slicing results dropped). Keeps "
@@ -313,7 +350,6 @@ def t_mesh_text_inlay(a):
 
 
 # --------------------------------------------------------------------------- printers (LAN): status, files
-PRN = {"printer": S("string", "printer name or serial (printer_list); default printer if omitted")}
 CONFIRM = {"confirm": S("boolean", "must be true, and only because the user asked for this action in this message")}
 
 

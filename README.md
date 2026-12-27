@@ -1,5 +1,9 @@
 # bambu-mcp
 
+> **Fork of [sherlopecs/bambu-mcp](https://github.com/sherlopecs/bambu-mcp)** by Davide Pecchio. This fork adds
+> filament selection from what is actually loaded in the AMS (see *Print from what's loaded* below), keeps captured
+> templates outside the install folder, and fixes AMS HT tray ids. Tested on a Bambu Lab H2C.
+
 An MCP server that lets an AI assistant (Claude Code, Claude Desktop or any MCP client) work with **Bambu Studio and
 Bambu Lab printers**: build and slice projects without opening Studio, check a job against the filament that is really
 loaded in the AMS, read the printer status (LAN or cloud), fix and cut meshes, generate models with AI, and drive
@@ -23,7 +27,26 @@ The Studio window tools are Windows-only.
 > Not affiliated with or endorsed by Bambu Lab. "Bambu Lab", "Bambu Studio", "AMS" and "MakerWorld" are
 > trademarks of their owners. Use at your own risk: printer commands move real hardware.
 
-## What it can do (72 tools)
+## Print from what's loaded (this fork)
+
+The template no longer has to list your filaments. It keeps the printer, process and plate; at build time the
+server reads the AMS, matches each loaded spool to Bambu's own profile for your printer and nozzle (by the
+spool's filament id, in its colour), and maps it to the nozzle that AMS feeds.
+
+- `ams_spools` - what's loaded, the profile each spool will slice with, which AMS feeds which nozzle.
+- `project_build` with `use_ams: true` - each object says `material` in words (`"PETG Basic black"`,
+  `"support for PLA"`) or names a `spool` (`{"ams": 1, "slot": 3}`, `{"ams": "HT"}`); `support_material` and
+  `support_interface_material` pick the support spools and turn supports on. The result's `spools` list says
+  which spool each part uses.
+- Nothing loaded fits, or the colour is off: the build stops and says what is loaded and where to load the
+  right spool, so the assistant asks you instead of guessing. `allow_problems: true` builds anyway, once you
+  accept the substitute.
+- Among equal matches the fuller spool wins.
+
+Captured templates are now kept in `%LOCALAPPDATA%\bambu_mcp\templates` (or `BAMBU_TEMPLATES_DIR`), so
+updating the server keeps them; recapture once after upgrading from 2.0.x.
+
+## What it can do (73 tools)
 
 | Area | Tools |
 |---|---|

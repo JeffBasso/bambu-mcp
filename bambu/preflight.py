@@ -208,7 +208,7 @@ def match_ams(job, status):
             row["tray"] = None
         else:
             (kind, dist), t = cands[0]
-            gidx = t["ams"] * 4 + t["slot"] - 1
+            gidx = t["ams"] if t["ams"] >= 128 else t["ams"] * 4 + t["slot"] - 1   # AMS HT: its own id
             mapping[f["filament"] - 1] = gidx
             row["tray"] = {"ams": t["ams"], "slot": t["slot"], "name": t.get("name"), "color": t.get("color"),
                            "remain_g": t.get("remain_g"), "colour_distance": dist}

@@ -20,7 +20,10 @@ NS_CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 NS_PROD = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
 Q = lambda tag: "{%s}%s" % (NS_CORE, tag)
 P_PATH = "{%s}path" % NS_PROD
-TEMPLATES = os.path.join(env.DATA, "templates")
+BUNDLED_TEMPLATES = os.path.join(env.DATA, "templates")         # examples shipped with the server
+# captured templates live outside the install folder, so reinstalling or updating the server keeps them
+TEMPLATES = os.environ.get("BAMBU_TEMPLATES_DIR") or os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "bambu_mcp", "templates")
 PLATE_KEYS = ("bed_type", "print_sequence", "spiral_mode", "filament_map_mode", "filament_maps",
               "first_layer_print_sequence", "other_layers_print_sequence")
 NOZZLE = {1: "left", 2: "right"}
@@ -425,12 +428,16 @@ def inspect(path):
 # ============================================================================ templates
 def template_list():
     os.makedirs(TEMPLATES, exist_ok=True)
-    res = []
-    for f in sorted(os.listdir(TEMPLATES)):
-        if f.endswith(".json"):
-            d = json.load(open(os.path.join(TEMPLATES, f), encoding="utf-8"))
-            res.append({"name": f[:-5], **d.get("summary", {}), "captured_from": d.get("captured_from"),
-                        "captured_at": d.get("captured_at")})
+    res, seen = [], set()
+    for folder, kind in ((TEMPLATES, "captured"), (BUNDLED_TEMPLATES, "example")):
+        if not os.path.isdir(folder):
+            continue
+        for f in sorted(os.listdir(folder)):
+            if f.endswith(".json") and f[:-5] not in seen:
+                seen.add(f[:-5])
+                d = json.load(open(os.path.join(folder, f), encoding="utf-8"))
+                res.append({"name": f[:-5], "kind": kind, **d.get("summary", {}),
+                            "captured_from": d.get("captured_from"), "captured_at": d.get("captured_at")})
     return res
 
 
@@ -469,6 +476,8 @@ def load_template(name_or_path):
             raise env.ToolError(f"{name_or_path} has no project settings")
         return copy.deepcopy(pr.cfg)
     p = name_or_path if os.path.exists(name_or_path) else os.path.join(TEMPLATES, name_or_path + ".json")
+    if not os.path.exists(p):
+        p = os.path.join(BUNDLED_TEMPLATES, name_or_path + ".json")
     if not os.path.exists(p):
         raise env.ToolError(f"template '{name_or_path}' not found; available: {[t['name'] for t in template_list()]}")
     d = json.load(open(p, encoding="utf-8"))
@@ -698,10 +707,12 @@ def _reachable_box(cfg, fils):
 
 
 def build(out, objects, template, process_preset=None, process=None, filaments=None, printer=None,
-          project=None, plate=None, gap=12.0, overwrite=False):
+          project=None, plate=None, gap=12.0, overwrite=False, use_ams=False, support_material=None,
+          support_interface_material=None, printer_name=None, allow_problems=False):
     """Create a full Studio project from meshes + a captured template (+ preset/overrides). See server docs."""
     from . import mesh as meshmod
     cfg = load_template(template)
+    objects = [dict(o) for o in objects]
     _ensure_lists(cfg)
     notes = []
     if process_preset:
@@ -717,6 +728,17 @@ def build(out, objects, template, process_preset=None, process=None, filaments=N
         set_project_keys(cfg, pk)
     if process:
         set_process(cfg, process)
+    spool_report = None
+    if use_ams:
+        from . import amsfill
+        if support_material and str(cfg.get("enable_support", "0")) != "1":
+            set_process(cfg, {"enable_support": True})
+        spool_report, probs = amsfill.apply_to_config(cfg, objects, support_material, support_interface_material,
+                                                     printer_name)
+        if probs and not allow_problems:
+            raise env.ToolError("spools: " + " | ".join(probs) + " -- ask the user, then rebuild with a material "
+                                "that is loaded, an explicit spool, or allow_problems=true once they accept")
+        notes += [f"spool: {p}" for p in probs]
     for slot, vals in (filaments or {}).items():
         set_filament(cfg, int(slot), vals)
     if printer:
@@ -827,6 +849,8 @@ def build(out, objects, template, process_preset=None, process=None, filaments=N
     rep = inspect(out)
     rep["notes"] = notes
     rep["backup_of_previous"] = backup
+    if spool_report is not None:
+        rep["spools"] = spool_report
     return rep
 
 

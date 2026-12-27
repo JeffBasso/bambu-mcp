@@ -203,7 +203,8 @@ def start_print(remote_name, ams_mapping, plate_path="Metadata/plate_1.gcode", m
     state = p.get("gcode_state")
     if state not in ("IDLE", "FINISH", "FAILED"):
         raise env.ToolError(f"printer state is {state}: a print can start only from IDLE / FINISH / FAILED")
-    m2 = [({"ams_id": v // 4, "slot_id": v % 4} if v >= 0 else {"ams_id": 255, "slot_id": 255}) for v in ams_mapping]
+    m2 = [({"ams_id": v, "slot_id": 0} if v >= 128 else {"ams_id": v // 4, "slot_id": v % 4} if v >= 0
+           else {"ams_id": 255, "slot_id": 255}) for v in ams_mapping]          # AMS HT trays use their unit id
     sid = str(int(time.time()) & 0x7FFFFFFF)
     payload = {"command": "project_file", "param": plate_path, "url": f"ftp:///{remote_name}", "file": remote_name,
                "md5": md5, "bed_type": "auto", "timelapse": bool(timelapse), "bed_leveling": bool(bed_leveling),
